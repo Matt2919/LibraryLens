@@ -1,0 +1,51 @@
+# PhotoFerry
+
+A macOS app that reports on a Photos library and imports an SD card into iCloud Photos **in batches sized to your free disk space**, waiting for each batch to finish uploading before starting the next.
+
+It exists because importing a large card into a library with *Optimize Mac Storage* can fill the disk before iCloud has uploaded and evicted the originals, and sync then stalls.
+
+## What it does
+
+**Library tab** (read-only)
+- Photo/video counts, originals in iCloud vs on this Mac, free disk space (plain and including purgeable)
+- Sync health: files uploading now, files that never uploaded, "Shared with You" copies, future-dated items
+- Library package breakdown (thumbnails, search index, database, originals)
+- Devices (by camera make/model, by count or storage), library makeup (Live Photos, RAW, screenshots, favorites, …), photos by year
+- Per-photo thumbnails with *Open* (a copy) and *Show in Finder*
+
+**Import tab**
+- Scans a card's `DCIM`, groups RAW+JPEG pairs, and compares against the library (name + exact size)
+- Anything ambiguous is marked *Uncertain* instead of being skipped; a size-only match is never trusted
+- Keeps its own ledger so photos you deleted on purpose are not re-imported
+- Imports with PhotoKit in batches within `free space − reserve`, polls Photos' own upload flag, then continues
+- Logs the lowest free space seen per batch (`~/Library/Application Support/PhotoFerry/freespace-log.jsonl`)
+- Never writes to or deletes anything on the card
+
+## How it works
+
+- `LibDB` reads `Photos.sqlite` **read-only**. An original file is a `ZINTERNALRESOURCE` row with `ZRECIPEID = 0`; "uploaded" is `ZREMOTEAVAILABILITY = 1`; "on disk" is `ZLOCALAVAILABILITY = 1`.
+- These fields are undocumented. The app checks the schema at startup and refuses to run if it looks different.
+- Importing goes through `PHAssetCreationRequest`; `ZUUID` equals the PhotoKit `localIdentifier` prefix, which links an import to its database rows.
+
+## Status
+
+- Library report, matcher and batch logging are tested against a real 100k-photo library.
+- The matcher is tested with a fake card; the full throttled import loop has only been exercised on a 5-photo test import, not at scale.
+- Open question: Photos decides when to evict uploaded originals, and there is no API to force it. The app can guarantee it never overfills the disk, but it cannot make an import use less space.
+
+## Build
+
+Requires macOS 14+, Xcode command line tools.
+
+```bash
+./build.sh            # builds build/PhotoFerry.app
+./build.sh --install  # also copies it to /Applications
+```
+
+Grant **Full Disk Access** (to read `Photos.sqlite`) and **Photos → Full Access** on first launch. Set `CODESIGN_ID` to choose a signing identity; with none, a stable identity keeps those grants across rebuilds.
+
+Headless check: `PhotoFerry --selftest [--root <fake card folder>]` writes `build/selftest.txt`.
+
+## Safety
+
+Reads the Photos database in read-only mode, never touches the card, and only writes through PhotoKit's public import API.
