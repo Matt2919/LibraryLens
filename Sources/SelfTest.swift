@@ -31,7 +31,7 @@ enum SelfTest {
         for v in vols {
           let items = Card.scan(v).map { ix.classify($0, ledger: ledger) }
           out += "card \(v.lastPathComponent): \(items.count) items\n"
-          for it in items { out += "  \(it.stem) \(it.files.map { $0.ext }.sorted().joined(separator: "+")) \(it.status.rawValue) \(it.note)\n" }
+          for it in items { out += "  \(it.stem) \(it.files.map { $0.ext }.sorted().joined(separator: "+")) [\(it.exif ?? "no exif") \(it.dims)] \(it.status.rawValue) \(it.note)\n" }
         }
       }
       try? out.write(toFile: NSHomeDirectory() + "/PhotoFerry/build/selftest.txt", atomically: true, encoding: .utf8)
