@@ -64,3 +64,7 @@ Headless check: `LibraryLens --selftest [--root <fake card folder>]` writes `bui
 ## Safety
 
 Reads the Photos database in read-only mode, never touches the card, and only writes through PhotoKit's public import API.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
