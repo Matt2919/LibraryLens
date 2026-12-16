@@ -4,6 +4,20 @@ A macOS app that analyzes your Photos library: sizes, sync health, devices, and 
 
 The **Library analyzer is the stable, tested part.** The importer is a proof of concept: it imports in batches sized to your free disk space and waits for each batch to upload, but it is not reliable yet (see Status).
 
+## What works and what is experimental
+
+| Part | Status |
+|---|---|
+| **Library tab** (report, sync health, devices, makeup, never-uploaded list, thumbnails) | **Works well.** Read-only, tested against a real 100k-photo library. |
+| **Import tab** (SD card importer) | **Experimental (beta).** A proof of concept, not reliable yet. |
+
+Why the importer is experimental:
+- Duplicate detection can miss. Photos' own content fingerprint cannot be reproduced, so it matches on EXIF capture time, dimensions and file size. Close cases are marked *Uncertain* and are not imported.
+- It has only been run end to end on a 5-photo import, not at scale.
+- It cannot make an import use less disk. Photos decides when to free uploaded originals, and no API forces it. The importer only keeps batches inside your free space.
+
+Use the Library tab freely. Check the importer's results in Photos before relying on it.
+
 ## What it does
 
 **Library tab** (read-only)
