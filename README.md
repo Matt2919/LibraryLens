@@ -1,8 +1,8 @@
 # PhotoFerry
 
-A macOS app that reports on a Photos library and imports an SD card into iCloud Photos **in batches sized to your free disk space**, waiting for each batch to finish uploading before starting the next.
+A macOS app that analyzes your Photos library: sizes, sync health, devices, and what never uploaded. It also has an **experimental (beta)** SD card importer.
 
-It exists because importing a large card into a library with *Optimize Mac Storage* can fill the disk before iCloud has uploaded and evicted the originals, and sync then stalls.
+The **Library analyzer is the stable, tested part.** The importer is a proof of concept: it imports in batches sized to your free disk space and waits for each batch to upload, but it is not reliable yet (see Status).
 
 ## What it does
 
@@ -13,8 +13,8 @@ It exists because importing a large card into a library with *Optimize Mac Stora
 - Devices (by camera make/model, by count or storage), library makeup (Live Photos, RAW, screenshots, favorites, …), photos by year
 - Per-photo thumbnails with *Open* (a copy) and *Show in Finder*
 
-**Import tab**
-- Scans a card's `DCIM`, groups RAW+JPEG pairs, and compares against the library (name + exact size)
+**Import tab (beta, experimental)**
+- Scans a card's `DCIM`, groups RAW+JPEG pairs, and compares against the library (EXIF capture time + dimensions + size)
 - Anything ambiguous is marked *Uncertain* instead of being skipped; a size-only match is never trusted
 - Keeps its own ledger so photos you deleted on purpose are not re-imported
 - Imports with PhotoKit in batches within `free space − reserve`, polls Photos' own upload flag, then continues
@@ -29,6 +29,7 @@ It exists because importing a large card into a library with *Optimize Mac Stora
 
 ## Status
 
+- **Library analyzer: works well.** **Importer: beta.** Duplicate detection can miss, only a 5-photo import has been run end to end, and it cannot make an import use less disk.
 - Library report, matcher and batch logging are tested against a real 100k-photo library.
 - The matcher is tested with a fake card; the full throttled import loop has only been exercised on a 5-photo test import, not at scale.
 - Open question: Photos decides when to evict uploaded originals, and there is no API to force it. The app can guarantee it never overfills the disk, but it cannot make an import use less space.

@@ -23,7 +23,12 @@ struct RootView: View {
   @StateObject private var imp = ImportModel()
   var body: some View {
     NavigationSplitView {
-      List(Page.allCases, selection: $page) { p in Label(p.rawValue, systemImage: p.icon).tag(p) }
+      List(Page.allCases, selection: $page) { p in
+        HStack {
+          Label(p.rawValue, systemImage: p.icon)
+          if p == .importer { Spacer(); Text("BETA").font(.system(size: 9, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 1).background(.orange.opacity(0.2), in: Capsule()).foregroundStyle(.orange) }
+        }.tag(p)
+      }
         .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 200)
         .safeAreaInset(edge: .top) {
           HStack(spacing: 8) {
@@ -436,7 +441,11 @@ struct ImportView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      PageHeader(title: "Import", subtitle: "Copy new photos from an SD card into Photos, in batches that never fill your disk.")
+      PageHeader(title: "Import (beta)", subtitle: "Copy new photos from an SD card into Photos, in batches that never fill your disk.")
+      HStack(alignment: .top, spacing: 8) {
+        Image(systemName: "flask.fill").foregroundStyle(.orange)
+        Text("Experimental. The importer is not reliable yet: duplicate detection can miss, and Photos decides when to free space, so this cannot reduce disk use. Check results in Photos. The Library tab is the stable part of PhotoFerry.").font(.callout)
+      }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
 
       Panel {
         HStack(spacing: 12) {
