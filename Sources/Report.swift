@@ -75,7 +75,7 @@ struct LibraryReport {
   static func build(withFolders: Bool = true) -> LibraryReport {
     var r = LibraryReport()
     (r.diskTotal, r.diskFree, r.diskFreeImportant) = disk()
-    guard LibDB.canRead(), let db = LibDB() else { r.error = "Can't read Photos.sqlite. Grant PhotoFerry Full Disk Access (System Settings → Privacy & Security → Full Disk Access), then reopen."; return r }
+    guard LibDB.canRead(), let db = LibDB() else { r.error = "Can't read Photos.sqlite. Grant LibraryLens Full Disk Access (System Settings → Privacy & Security → Full Disk Access), then reopen."; return r }
     db.rows("select ZKIND, ZTRASHEDSTATE, ZHIDDEN, count(*) from ZASSET group by 1,2,3") { x in
       let n = Int(x.int(3))
       if x.int(1) != 0 { r.trashed += n; return }

@@ -3,10 +3,10 @@ import Charts
 import Photos
 
 @main
-struct PhotoFerryApp: App {
+struct LibraryLensApp: App {
   init() { if CommandLine.arguments.contains("--selftest") { SelfTest.run() } }
   var body: some Scene {
-    WindowGroup("PhotoFerry") { RootView().frame(minWidth: 860, minHeight: 620) }
+    WindowGroup("LibraryLens") { RootView().frame(minWidth: 860, minHeight: 620) }
       .defaultSize(width: 1000, height: 740)
   }
 }
@@ -32,8 +32,8 @@ struct RootView: View {
         .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 200)
         .safeAreaInset(edge: .top) {
           HStack(spacing: 8) {
-            Image(systemName: "ferry.fill").font(.title3).foregroundStyle(.tint)
-            Text("PhotoFerry").font(.title3.weight(.semibold))
+            Image(systemName: "camera.aperture").font(.title3).foregroundStyle(.tint)
+            Text("LibraryLens").font(.title3.weight(.semibold))
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 4)
         }
     } detail: {
@@ -244,7 +244,7 @@ struct ReportView: View {
     }
     HStack(spacing: 6) {
       Image(systemName: "lock.shield").foregroundStyle(.secondary)
-      Text("Photos access: \(m.auth). PhotoFerry only reads here; nothing on this page changes your library.").font(.caption).foregroundStyle(.secondary)
+      Text("Photos access: \(m.auth). LibraryLens only reads here; nothing on this page changes your library.").font(.caption).foregroundStyle(.secondary)
     }
   }
 
@@ -392,7 +392,7 @@ enum PhotoActions {
   /// Opens a COPY in the default viewer, so nothing can be saved over the library original.
   static func open(_ f: StuckFile) {
     guard f.exists else { return }
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("PhotoFerryPreview", isDirectory: true)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LibraryLensPreview", isDirectory: true)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let copy = dir.appendingPathComponent(f.name)
     try? FileManager.default.removeItem(at: copy)
@@ -444,7 +444,7 @@ struct ImportView: View {
       PageHeader(title: "Import (beta)", subtitle: "Copy new photos from an SD card into Photos, in batches that never fill your disk.")
       HStack(alignment: .top, spacing: 8) {
         Image(systemName: "flask.fill").foregroundStyle(.orange)
-        Text("Experimental. The importer is not reliable yet: duplicate detection can miss, and Photos decides when to free space, so this cannot reduce disk use. Check results in Photos. The Library tab is the stable part of PhotoFerry.").font(.callout)
+        Text("Experimental. The importer is not reliable yet: duplicate detection can miss, and Photos decides when to free space, so this cannot reduce disk use. Check results in Photos. The Library tab is the stable part of LibraryLens.").font(.callout)
       }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
 
       Panel {

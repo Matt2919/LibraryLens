@@ -1,7 +1,7 @@
 import Foundation
 import Photos
 
-/// Headless check: `PhotoFerry --selftest` writes build/selftest.txt and exits. Read-only.
+/// Headless check: `LibraryLens --selftest` writes build/selftest.txt and exits. Read-only.
 enum SelfTest {
   static func run() {
     DispatchQueue.global().async {
@@ -34,7 +34,7 @@ enum SelfTest {
           for it in items { out += "  \(it.stem) \(it.files.map { $0.ext }.sorted().joined(separator: "+")) [\(it.exif ?? "no exif") \(it.dims)] \(it.status.rawValue) \(it.note)\n" }
         }
       }
-      try? out.write(toFile: NSHomeDirectory() + "/PhotoFerry/build/selftest.txt", atomically: true, encoding: .utf8)
+      try? out.write(toFile: NSHomeDirectory() + "/LibraryLens/build/selftest.txt", atomically: true, encoding: .utf8)
       exit(0)
     }
     RunLoop.main.run()

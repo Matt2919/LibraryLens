@@ -129,7 +129,7 @@ final class ImportModel: ObservableObject {
   }
 }
 
-/// One line per imported batch in ~/Library/Application Support/PhotoFerry/freespace-log.jsonl,
+/// One line per imported batch in ~/Library/Application Support/LibraryLens/freespace-log.jsonl,
 /// so the real "how much free space do I need" threshold can be learned from actual runs.
 struct BatchLog: Codable, Identifiable {
   var time: Date

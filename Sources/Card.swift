@@ -92,7 +92,7 @@ struct LibIndex {
     if let exif = it.exif, !it.dims.isEmpty {
       let same = byExif["\(exif)|\(it.dims)"] ?? []
       if same.contains(where: { !$0.isDisjoint(with: sizes) }) { it.status = .already; it.note = "same capture time, size and dimensions (name differs)"; return it }
-      if ledger.has(it.key) { it.status = .ledger; it.note = "imported by PhotoFerry earlier (maybe deleted since)"; return it }
+      if ledger.has(it.key) { it.status = .ledger; it.note = "imported by LibraryLens earlier (maybe deleted since)"; return it }
       if !same.isEmpty { it.status = .uncertain; it.note = "same capture time and dimensions, different size: edited or re-exported copy?"; return it }
       it.status = .new
       if !cands.isEmpty { it.note = "name matches a library photo but it was taken at a different time" }
@@ -105,7 +105,7 @@ struct LibIndex {
       for s in sizes { let u = bySize[s] ?? []; common = common.map { $0.intersection(u) } ?? u }
       if let c = common, !c.isEmpty, !ledger.has(it.key) { it.status = .uncertain; it.note = "same size as a library asset, different name (no capture time to compare)"; return it }
     }
-    if ledger.has(it.key) { it.status = .ledger; it.note = "imported by PhotoFerry earlier (maybe deleted since)"; return it }
+    if ledger.has(it.key) { it.status = .ledger; it.note = "imported by LibraryLens earlier (maybe deleted since)"; return it }
     if !cands.isEmpty { it.status = .uncertain; it.note = "same name in library, different size (no capture time to compare)"; return it }
     it.status = .new
     return it
@@ -115,7 +115,7 @@ struct LibIndex {
 struct Ledger {
   private(set) var d: [String: String] = [:]
   static var url: URL {
-    let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PhotoFerry")
+    let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LibraryLens")
     try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
     return u.appendingPathComponent("ledger.json")
   }

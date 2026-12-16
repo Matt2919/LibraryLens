@@ -1,4 +1,4 @@
-# PhotoFerry
+# LibraryLens
 
 A macOS app that analyzes your Photos library: sizes, sync health, devices, and what never uploaded. It also has an **experimental (beta)** SD card importer.
 
@@ -18,7 +18,7 @@ The **Library analyzer is the stable, tested part.** The importer is a proof of 
 - Anything ambiguous is marked *Uncertain* instead of being skipped; a size-only match is never trusted
 - Keeps its own ledger so photos you deleted on purpose are not re-imported
 - Imports with PhotoKit in batches within `free space − reserve`, polls Photos' own upload flag, then continues
-- Logs the lowest free space seen per batch (`~/Library/Application Support/PhotoFerry/freespace-log.jsonl`)
+- Logs the lowest free space seen per batch (`~/Library/Application Support/LibraryLens/freespace-log.jsonl`)
 - Never writes to or deletes anything on the card
 
 ## How it works
@@ -39,13 +39,13 @@ The **Library analyzer is the stable, tested part.** The importer is a proof of 
 Requires macOS 14+, Xcode command line tools.
 
 ```bash
-./build.sh            # builds build/PhotoFerry.app
+./build.sh            # builds build/LibraryLens.app
 ./build.sh --install  # also copies it to /Applications
 ```
 
 Grant **Full Disk Access** (to read `Photos.sqlite`) and **Photos → Full Access** on first launch. Set `CODESIGN_ID` to choose a signing identity; with none, a stable identity keeps those grants across rebuilds.
 
-Headless check: `PhotoFerry --selftest [--root <fake card folder>]` writes `build/selftest.txt`.
+Headless check: `LibraryLens --selftest [--root <fake card folder>]` writes `build/selftest.txt`.
 
 ## Safety
 
