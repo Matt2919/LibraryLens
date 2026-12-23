@@ -26,6 +26,21 @@ enum Card {
       .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("DCIM").path) }
   }
 
+  /// Compares card items with the library. Capture times come off the card (slow), so they are read only
+  /// for items that name and size don't already settle, several at a time.
+  static func compare(_ items: [CardItem], _ ix: LibIndex, _ ledger: Ledger) -> [CardItem] {
+    var out = items
+    let lock = NSLock()
+    DispatchQueue.concurrentPerform(iterations: items.count) { i in
+      var it = items[i]
+      if !ix.hasExact(it) { (it.exif, it.dims) = captureInfo(it.files) }
+      it = ix.classify(it, ledger: ledger)
+      lock.lock(); out[i] = it; lock.unlock()
+    }
+    return out
+  }
+
+  /// Lists the card's files, grouped into items. Reads no file contents.
   static func scan(_ vol: URL) -> [CardItem] {
     let root = vol.appendingPathComponent("DCIM")
     guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: [.skipsHiddenFiles]) else { return [] }
@@ -37,7 +52,7 @@ enum Card {
       let id = u.deletingLastPathComponent().lastPathComponent + "/" + stem.lowercased()
       groups[id, default: CardItem(id: id, stem: stem, files: [])].files.append(CardFile(url: u, size: Int64(v.fileSize ?? 0), ext: ext))
     }
-    return groups.values.flatMap(split).map { var it = $0; (it.exif, it.dims) = captureInfo(it.files); return it }.sorted { $0.id < $1.id }
+    return groups.values.flatMap(split).sorted { $0.id < $1.id }
   }
 
   /// Photos takes one photo (+ its RAW) or one video per asset, so other files sharing the name become items of their own.
@@ -94,13 +109,18 @@ struct LibIndex {
     return ix
   }
 
+  func hasExact(_ it: CardItem) -> Bool {
+    let sizes = Set(it.files.map { $0.size })
+    return (byStem[it.stem.lowercased()] ?? []).contains { sizes.isSubset(of: $0) }
+  }
+
   /// Decides per card item. Order of evidence: exact name+size; then capture time + dimensions (+ size);
   /// size or name alone is never enough to skip a photo.
   func classify(_ it: CardItem, ledger: Ledger) -> CardItem {
     var it = it
     let sizes = Set(it.files.map { $0.size })
     let cands = byStem[it.stem.lowercased()] ?? []
-    if cands.contains(where: { sizes.isSubset(of: $0) }) { it.status = .already; it.note = "same name and size"; return it }
+    if hasExact(it) { it.status = .already; it.note = "same name and size"; return it }
 
     if trashed.contains(where: { sizes.isSubset(of: $0) }) { it.status = .uncertain; it.note = "in Recently Deleted: Photos will remove it for good within 30 days"; return it }
 

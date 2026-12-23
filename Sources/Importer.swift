@@ -36,7 +36,7 @@ final class ImportModel: ObservableObject {
         await MainActor.run { self.scanning = false; self.status = "The Photos database was busy, so the comparison is incomplete. Scan again." }
         return
       }
-      let result = found.map { ix.classify($0, ledger: ledger) }
+      let result = Card.compare(found, ix, ledger)
       await MainActor.run {
         self.items = result; self.scanning = false
         self.status = "\(result.count) items on card: \(self.count(.new)) new, \(self.count(.already)) already in library, \(self.count(.ledger)) imported before, \(self.count(.uncertain)) uncertain. Library index: \(ix.assetCount) assets."

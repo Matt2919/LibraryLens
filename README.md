@@ -9,6 +9,8 @@ The **Library analyzer is the stable, tested part.** The importer is a proof of 
 | Part | Status |
 |---|---|
 | **Library tab** (report, sync health, devices, makeup, never-uploaded list, thumbnails) | **Works well.** Read-only, tested against a real 100k-photo library. |
+| **Photography tab** (lenses, settings, habits) | **Works.** Read-only, new. Settings are only as good as what each camera recorded. |
+| **Ratings tab** (Photos' own quality scores) | **Works.** Read-only, new. Shown as Apple stores them; Apple doesn't document what they mean. |
 | **Import tab** (SD card importer) | **Experimental (beta).** A proof of concept, not reliable yet. |
 
 Why the importer is experimental:
@@ -27,6 +29,18 @@ Use the Library tab freely. Check the importer's results in Photos before relyin
 - Devices (by camera make/model, by count or storage), library makeup (Live Photos, RAW, screenshots, favorites, …), photos by year
 - Per-photo thumbnails with *Open* (a copy) and *Show in Finder*
 
+**Photography tab** (read-only)
+- Most used lenses, and focal length, ISO, aperture and shutter speed distributions
+- Calendar heatmap, hours, weekdays, longest streak and busiest day
+- Cameras used over time
+- Filter everything by camera and year
+
+**Ratings tab** (read-only)
+- The scores Photos stores for each picture: one overall aesthetic score and 21 detailed ones, under Apple's own names and with no interpretation added
+- For any score: how your photos spread, averages by camera, lens, year, focal length, ISO, aperture and hour (groups under 100 photos with scores are left out), and the highest and lowest photos
+- Click a photo to see all its scores
+- Uses the same camera and year filter as the Photography tab
+
 **Import tab (beta, experimental)**
 - Scans a card's `DCIM`, groups RAW+JPEG pairs, and compares against the library (EXIF capture time + dimensions + size)
 - Anything ambiguous is marked *Uncertain* instead of being skipped; a size-only match is never trusted
@@ -39,6 +53,8 @@ Use the Library tab freely. Check the importer's results in Photos before relyin
 
 - `LibDB` reads `Photos.sqlite` **read-only**. An original file is a `ZINTERNALRESOURCE` row with `ZRECIPEID = 0`; "uploaded" is `ZREMOTEAVAILABILITY = 1`; "on disk" is `ZLOCALAVAILABILITY = 1`.
 - These fields are undocumented. The app checks the schema at startup and refuses to run if it looks different.
+- Ratings come from `ZASSET.ZOVERALLAESTHETICSCORE` and `ZCOMPUTEDASSETATTRIBUTES`. Photos stores exactly 0.5 with no detailed row (or all zeros) for a photo it has not analyzed, so those count as having no scores. An overall 0 with detailed scores is kept as a score.
+- Apple doesn't document these scores. If the detailed columns are missing, only the ratings are affected.
 - Importing goes through `PHAssetCreationRequest`; `ZUUID` equals the PhotoKit `localIdentifier` prefix, which links an import to its database rows.
 
 ## Status

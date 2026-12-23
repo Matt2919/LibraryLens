@@ -12,14 +12,15 @@ struct LibraryLensApp: App {
 }
 
 enum Page: String, CaseIterable, Identifiable {
-  case library = "Library", importer = "Import"
+  case library = "Library", photography = "Photography", ratings = "Ratings", importer = "Import"
   var id: String { rawValue }
-  var icon: String { self == .library ? "photo.stack" : "sdcard" }
+  var icon: String { switch self { case .library: "photo.stack"; case .photography: "camera"; case .ratings: "star"; case .importer: "sdcard" } }
 }
 
 struct RootView: View {
-  @State private var page: Page? = .library
+  @State private var page: Page? = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .library   // `--args -page Photography` picks the first page
   @StateObject private var report = ReportModel()
+  @StateObject private var photography = PhotographyModel()
   @StateObject private var imp = ImportModel()
   var body: some View {
     NavigationSplitView {
@@ -39,9 +40,13 @@ struct RootView: View {
     } detail: {
       switch page ?? .library {
       case .library: ReportView(m: report)
+      case .photography: PhotographyView(m: photography)
+      case .ratings: RatingsView(m: photography)
       case .importer: ImportView(m: imp)
       }
     }
+    // Read the Photography data ahead of time, once the Library numbers are in.
+    .onChange(of: report.numbersReady) { if photography.data == nil { photography.load() } }
   }
 }
 
@@ -145,21 +150,28 @@ final class ReportModel: ObservableObject {
   @Published var auth = ""
   @Published var updated: Date?
   @Published var history: [BatchLog] = []
-  func load() {
+  @Published var numbersReady = false   // this launch's own numbers are in (not just the saved ones)
+  /// `measure`: also measure the library folders, even if that was done recently.
+  func load(measure: Bool = false) {
     guard !loading else { return }
     loading = true
+    if r == nil, let old = LibraryReport.cached() { r = old; updated = old.date; history = BatchLog.recent() }
     Task.detached {
       let s = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
       var rep = LibraryReport.build(withFolders: false)
-      if let old = await self.r { rep.folders = old.folders; rep.libraryBytes = old.libraryBytes }   // keep showing sizes while they are measured again
+      if let old = await self.r { rep.folders = old.folders; rep.libraryBytes = old.libraryBytes; rep.foldersDate = old.foldersDate }   // keep showing sizes while they are measured again
       let first = rep
       await MainActor.run {
-        self.r = first; self.loading = first.error == nil; self.updated = Date(); self.history = BatchLog.recent()
+        self.r = first; self.numbersReady = true; self.loading = first.error == nil; self.updated = Date(); self.history = BatchLog.recent()
         self.auth = s == .authorized ? "Full access" : (s == .limited ? "Limited" : "Not allowed")
       }
       guard first.error == nil else { return }
+      if !measure, let d = first.foldersDate, Date().timeIntervalSince(d) < 6 * 3600 {   // seconds of disk work, and they change slowly
+        await MainActor.run { self.loading = false; self.r?.save() }
+        return
+      }
       let (folders, pkg) = LibraryReport.folderSizes()
-      await MainActor.run { self.r?.folders = folders; self.r?.libraryBytes = pkg; self.loading = false }
+      await MainActor.run { self.r?.folders = folders; self.r?.libraryBytes = pkg; self.r?.foldersDate = Date(); self.loading = false; self.r?.save() }
     }
   }
 }
@@ -176,9 +188,9 @@ struct ReportView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         HStack(alignment: .top) {
-          PageHeader(title: "Library", subtitle: m.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened)) · read-only" } ?? "Reading your Photos library…")
+          PageHeader(title: "Library", subtitle: m.updated.map { "Updated \($0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened)) · \(m.loading ? "checking for changes…" : "read-only")" } ?? "Reading your Photos library…")
           Spacer()
-          Button { m.load() } label: { Label(m.loading ? "Reading…" : "Refresh", systemImage: "arrow.clockwise") }
+          Button { m.load(measure: true) } label: { Label(m.loading ? "Reading…" : "Refresh", systemImage: "arrow.clockwise") }
             .disabled(m.loading).controlSize(.large)
         }
         if let r = m.r {
@@ -225,16 +237,16 @@ struct ReportView: View {
     devicesPanel(r)
     makeupPanel(r)
 
-    Panel(title: "Library package", subtitle: r.folders.isEmpty ? "Measuring folders…" : "\(fmt(r.libraryBytes)) on disk, mostly caches Photos keeps for fast browsing") {
+    Panel(title: "Library package", subtitle: r.folders.isEmpty ? "Measuring folders…" : "\(fmt(r.libraryBytes)) on disk, mostly caches Photos keeps for fast browsing" + (r.foldersDate.map { ". Measured \($0.formatted(.relative(presentation: .named)))" } ?? "")) {
       if r.folders.isEmpty { ProgressView().controlSize(.small) }
-      let named = r.folders.map { ($0.0, $0.1) }
+      let named = r.folders.map { ($0.name, $0.value) }
       let other = max(r.libraryBytes - named.reduce(0) { $0 + $1.1 }, 0)
       let items: [(String, Int64, Color)] = named.enumerated().map { ($1.0, $1.1, palette[$0 % palette.count]) } + [("Other", other, Color.gray.opacity(0.5))]
       if !r.folders.isEmpty { SegBar(segs: items); Legend(items: items) }
     }
 
     Panel(title: "Photos by year") {
-      let data = r.byYear.reversed().map { YearCount(year: $0.0, count: $0.1) }
+      let data = r.byYear.reversed().map { YearCount(year: $0.name, count: Int($0.value)) }
       Chart(data) { d in
         BarMark(x: .value("Year", d.year), y: .value("Photos", d.count))
           .foregroundStyle(Int(d.year) ?? 0 > Calendar.current.component(.year, from: Date()) ? Color.red.gradient : Color.blue.gradient)
@@ -375,10 +387,11 @@ struct AssetThumb: View {
   var body: some View {
     ZStack {
       RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08))
-      if let img { Image(nsImage: img).resizable().aspectRatio(contentMode: fit ? .fit : .fill) } else if missing { Image(systemName: "photo").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) }
+      if let img { Image(nsImage: img).resizable().aspectRatio(contentMode: fit ? .fit : .fill).allowsHitTesting(false) } else if missing { Image(systemName: "photo").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) }
     }
     .frame(width: size, height: fit ? nil : size).frame(maxHeight: fit ? size : nil)
     .clipShape(RoundedRectangle(cornerRadius: 6))
+    .contentShape(Rectangle())   // clipping hides the cropped part of a photo, but it would still take clicks meant for its neighbors
     .task(id: uuid) { load() }
   }
   func load() {

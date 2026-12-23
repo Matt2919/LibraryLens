@@ -34,6 +34,12 @@ final class LibDB {
     while rc == SQLITE_ROW { f(Row(st: st!)); rc = sqlite3_step(st) }
     if rc != SQLITE_DONE { failed = true }
   }
+  /// Whether a query can run here. For optional columns: a no does not count as a failure.
+  func supports(_ sql: String) -> Bool {
+    var st: OpaquePointer?
+    defer { sqlite3_finalize(st) }
+    return sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK
+  }
   func int(_ sql: String) -> Int64 { var v: Int64 = 0; rows(sql) { v = $0.int(0) }; return v }
 
   struct Row {
