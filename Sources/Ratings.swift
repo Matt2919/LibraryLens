@@ -54,6 +54,7 @@ struct RatingStats {
   var spread: [Bucket] = []
   var averages: [Group: [Average]] = [:], tooSmall: [Group: Int] = [:]
   var highest: [Shot] = [], lowest: [Shot] = []
+  var ranked: [Shot] = []   // every photo with scores, lowest first, hidden ones left out
 
   static func build(_ d: ShotData, _ f: ShotFilter, _ r: Rating) -> RatingStats {
     var s = RatingStats()
@@ -105,6 +106,7 @@ struct RatingStats {
     let up = list.sorted { ($0.v, $0.x.uuid) < ($1.v, $1.x.uuid) }
     s.highest = pick(up.reversed())
     s.lowest = pick(up)
+    s.ranked = up.lazy.map(\.x).filter { !$0.hidden }
     return s
   }
 }

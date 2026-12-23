@@ -56,6 +56,12 @@ enum SelfTest {
       out += "  \(r.name) [\(f.camera), \(f.year)]: rated \(s.rated) of \(s.total), average \(String(format: "%.4f", s.average)), median \(String(format: "%.4f", s.median)), \(String(format: "%.2f", Date().timeIntervalSince(t)))s; spread \(s.spread.map(\.count))\n"
       if r == .overall { for g in RatingStats.Group.allCases { out += "    \(g.rawValue) (\(s.tooSmall[g] ?? 0) too small): \((s.averages[g] ?? []).map { "\($0.label)=\(String(format: "%.4f", $0.value))/\($0.count)" }.joined(separator: "; "))\n" } }
     }
+    // Looking up one picture must agree with the full load.
+    for x in [d.shots.first { $0.rated }, d.shots.first { !$0.rated }].compactMap({ $0 }) {
+      let t = Date(), one = ShotData.load(only: x.uuid), y = one.shots.first
+      let same = y.map { y in y.score == x.score && y.rated == x.rated && Rating.detailed.allSatisfy { $0.value(y, one) == $0.value(x, d) } && one.cameras[y.camera].name == d.cameras[x.camera].name } ?? false
+      out += "  lookup (rated \(x.rated)): \(same ? "ok" : "FAILED") in \(String(format: "%.2f", Date().timeIntervalSince(t)))s\n"
+    }
     return out
   }
 }

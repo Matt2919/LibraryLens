@@ -200,21 +200,26 @@ struct Heatmap: View {
   }
 }
 
-extension Shot: Identifiable { var id: String { uuid } }
+extension Shot: Identifiable {
+  var id: String { uuid }
+  var settings: [String] {
+    [focal35 > 0 ? "\(Int(focal35)) mm" : nil, aperture > 0 ? String(format: "f/%.1f", aperture) : nil,
+     shutter > 0 ? PhotoStats.shutterText(shutter) : nil, iso > 0 ? "ISO \(iso)" : nil].compactMap { $0 }
+  }
+}
 
 struct ShotPreview: View {
   let x: Shot; let data: ShotData
+  var showInList: (() -> Void)? = nil
   @Environment(\.dismiss) private var dismiss
   var body: some View {
-    let settings = [x.focal35 > 0 ? "\(Int(x.focal35)) mm" : nil, x.aperture > 0 ? String(format: "f/%.1f", x.aperture) : nil,
-                    x.shutter > 0 ? PhotoStats.shutterText(x.shutter) : nil, x.iso > 0 ? "ISO \(x.iso)" : nil].compactMap { $0 }
     VStack(spacing: 12) {
       AssetThumb(uuid: x.uuid, size: 480, fit: true)
       Text(data.cameras[x.camera].name + (x.lens >= 0 ? " · \(data.lenses[x.lens])" : "")).font(.headline)
-      Text(([PhotoStats.dateText(x.date)] + settings).joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
+      Text(([PhotoStats.dateText(x.date)] + x.settings).joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
       Divider()
       ShotScores(x: x, data: data)
-      HStack { Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
+      HStack { if let go = showInList { Button("Show in list") { dismiss(); go() } }; Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
     }.padding(20).frame(width: 680)
   }
 }

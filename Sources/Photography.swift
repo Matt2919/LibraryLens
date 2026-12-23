@@ -22,12 +22,14 @@ struct ShotData {
   var error: String?
 
   /// Photos only: screenshots, videos and files with no camera are left out.
-  static func load() -> ShotData {
+  /// With `uuid`, just that one picture, whatever kind it is.
+  static func load(only uuid: String? = nil) -> ShotData {
     var d = ShotData()
     guard LibDB.canRead(), let db = LibDB() else { d.error = LibDB.openError; return d }
     var cam: [String: Int] = [:], lens: [String: Int] = [:]
     var rawCam: [String: Int] = [:], rawLens: [String: Int] = [:]   // as recorded -> index; tidying a name is slow, so do it once per name
-    d.shots.reserveCapacity(100_000)
+    let size = uuid == nil ? 100_000 : 1
+    d.shots.reserveCapacity(size)
     // Ratings are optional: if Apple moves them, the rest of the page still works.
     let detailed = Rating.detailed, columns = detailed.map { "c." + $0.column }.joined(separator: ", ")
     d.hasRatings = db.supports("select ZOVERALLAESTHETICSCORE from ZASSET limit 1")
@@ -35,20 +37,20 @@ struct ShotData {
     // Read in one pass and matched up below: looking them up photo by photo made the first load after a restart slower.
     var table: [Float] = [], place: [Int64: Int] = [:]   // asset -> row in table
     if d.hasDetails {
-      table.reserveCapacity(100_000 * detailed.count); place.reserveCapacity(100_000); d.details.reserveCapacity(100_000 * detailed.count)
-      db.rows("select c.ZASSET, \(columns) from ZCOMPUTEDASSETATTRIBUTES c") { x in
+      table.reserveCapacity(size * detailed.count); place.reserveCapacity(size); d.details.reserveCapacity(size * detailed.count)
+      db.rows("select c.ZASSET, \(columns) from ZCOMPUTEDASSETATTRIBUTES c" + (uuid == nil ? "" : " where c.ZASSET=(select Z_PK from ZASSET where ZUUID=?)"), uuid.map { [$0] } ?? []) { x in
         let start = table.count
         for i in detailed.indices { table.append(Float(x.dbl(Int32(1 + i)))) }
         if table[start...].allSatisfy({ $0 == 0 }) { table.removeLast(detailed.count) } else { place[x.int(0)] = start }
       }
     }
     db.rows("""
-      select a.ZUUID, ifnull(e.ZCAMERAMAKE,''), e.ZCAMERAMODEL, ifnull(e.ZLENSMODEL,''), e.ZISO, e.ZAPERTURE, e.ZSHUTTERSPEED, e.ZFOCALLENGTHIN35MM,
+      select a.ZUUID, ifnull(e.ZCAMERAMAKE,''), ifnull(e.ZCAMERAMODEL,''), ifnull(e.ZLENSMODEL,''), e.ZISO, e.ZAPERTURE, e.ZSHUTTERSPEED, e.ZFOCALLENGTHIN35MM,
         case when x.ZEXIFTIMESTAMPSTRING like '____:__:__ __:%' then x.ZEXIFTIMESTAMPSTRING else strftime('%Y:%m:%d %H:%M:%S', a.ZDATECREATED+978307200+ifnull(x.ZTIMEZONEOFFSET,0), 'unixepoch') end,
         \(d.hasRatings ? "a.ZOVERALLAESTHETICSCORE" : "0"), a.ZHIDDEN, a.Z_PK
-      from ZASSET a join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK join ZADDITIONALASSETATTRIBUTES x on x.ZASSET=a.Z_PK
-      where a.ZTRASHEDSTATE=0 and a.ZKIND=0 and ifnull(a.ZISDETECTEDSCREENSHOT,0)=0 and ifnull(e.ZCAMERAMODEL,'')<>'' and \(LibDB.notShared)
-      """) { x in
+      from ZASSET a \(uuid == nil ? "" : "left") join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK \(uuid == nil ? "" : "left") join ZADDITIONALASSETATTRIBUTES x on x.ZASSET=a.Z_PK
+      where \(uuid == nil ? "a.ZTRASHEDSTATE=0 and a.ZKIND=0 and ifnull(a.ZISDETECTEDSCREENSHOT,0)=0 and ifnull(e.ZCAMERAMODEL,'')<>'' and \(LibDB.notShared)" : "a.ZUUID=?")
+      """, uuid.map { [$0] } ?? []) { x in
       // The camera's own clock ("2026:12:09 14:17:53"), so hours are local to where the photo was taken.
       let t = numbers(x.str(8))
       guard t.count == 4, t[0] > 1900, (1...12).contains(t[1]), (1...31).contains(t[2]), (0...23).contains(t[3]) else { return }

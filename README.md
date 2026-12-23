@@ -38,7 +38,8 @@ Use the Library tab freely. Check the importer's results in Photos before relyin
 **Ratings tab** (read-only)
 - The scores Photos stores for each picture: one overall aesthetic score and 21 detailed ones, under Apple's own names and with no interpretation added
 - For any score: how your photos spread, averages by camera, lens, year, focal length, ISO, aperture and hour (groups under 100 photos with scores are left out), and the highest and lowest photos
-- Click a photo to see all its scores
+- A list of photos with scores, highest or lowest first, 30 at a time
+- Click a photo to see all its scores, or pick any picture from your Photos library (iCloud Photos included) to look up its scores and, if you want, its place in the list. Nothing is imported or changed
 - Uses the same camera and year filter as the Photography tab
 
 **Import tab (beta, experimental)**
