@@ -1,7 +1,7 @@
 import Foundation
 import Photos
 
-/// Headless check: `LibraryLens --selftest` writes build/selftest.txt and exits. Read-only.
+/// Headless check: `LibraryLens --selftest` prints a report and exits. Read-only.
 enum SelfTest {
   static func run() {
     DispatchQueue.global().async {
@@ -11,11 +11,12 @@ enum SelfTest {
       out += "photos auth: \(PHPhotoLibrary.authorizationStatus(for: .readWrite).rawValue) (3 = full)\n"
       let r = LibraryReport.build()
       out += "error: \(r.error ?? "none")\nphotos \(r.photos) videos \(r.videos) hidden \(r.hidden) trashed \(r.trashed)\n"
-      out += "originals total \(fmt(r.originalsTotalBytes)); local \(fmt(r.localOriginalBytes)) (\(r.localOriginalCount)); uploaded-but-local \(fmt(r.uploadedButLocalBytes)); uploading-now \(r.waitingUploadCount) / \(fmt(r.waitingUploadBytes)); never-uploaded \(r.neverUploadedCount) / \(fmt(r.neverUploadedBytes)); stale \(r.unavailableCount); optimized \(r.looksOptimized)\n"
+      out += "originals total \(fmt(r.originalsTotalBytes)); in iCloud \(fmt(r.iCloudBytes)); local \(fmt(r.localOriginalBytes)) (\(r.localOriginalCount)); uploaded-but-local \(fmt(r.uploadedButLocalBytes)); uploading-now \(r.waitingUploadCount) / \(fmt(r.waitingUploadBytes)); never-uploaded \(r.neverUploadedCount) / \(fmt(r.neverUploadedBytes)); stale \(r.unavailableCount); optimized \(r.looksOptimized)\n"
       out += "folders: \(r.folders.map { "\($0.0)=\(fmt($0.1))" }.joined(separator: ", ")); package \(fmt(r.libraryBytes))\n"
       out += "disk free \(fmt(r.diskFree)) / important \(fmt(r.diskFreeImportant))\n"
       out += "devices: \(r.devices.prefix(12).map { "\($0.name) [\($0.category)] \($0.count) / \(fmt($0.bytes))" }.joined(separator: "; "))\n"
       out += "never uploaded:\n" + r.neverUploaded.map { "  \($0.sharedWithYou ? "SWY" : "OTHER") exists=\($0.exists) \($0.name) | \($0.device) | taken \($0.created.formatted(date: .abbreviated, time: .omitted)) | added \($0.added.formatted(date: .abbreviated, time: .omitted)) | \(fmt($0.bytes))" }.joined(separator: "\n") + "\n"
+      out += "by year: \(r.byYear)\nfuture \(r.futureDated)\n"
       out += "makeup: \(r.makeup)\n"
       do {  // in-memory round trip of the batch log format (writes nothing)
         let b = BatchLog(time: Date(), items: 3, bytes: 1_000_000, floor: 10_000_000_000, freeBefore: 25_000_000_000, minFree: 24_000_000_000, minFreePlain: 20_000_000_000, freeAfter: 24_500_000_000, uploadSeconds: 90, waitedForSpaceSeconds: 0, stalled: false)
@@ -34,7 +35,7 @@ enum SelfTest {
           for it in items { out += "  \(it.stem) \(it.files.map { $0.ext }.sorted().joined(separator: "+")) [\(it.exif ?? "no exif") \(it.dims)] \(it.status.rawValue) \(it.note)\n" }
         }
       }
-      try? out.write(toFile: NSHomeDirectory() + "/LibraryLens/build/selftest.txt", atomically: true, encoding: .utf8)
+      print(out)
       exit(0)
     }
     RunLoop.main.run()

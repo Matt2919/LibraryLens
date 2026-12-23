@@ -28,10 +28,14 @@ final class ImportModel: ObservableObject {
     Task.detached {
       let found = Card.scan(vol)
       guard LibDB.canRead(), let db = LibDB() else {
-        await MainActor.run { self.scanning = false; self.status = "Can't read the library database. Grant Full Disk Access (see Library tab)." }
+        await MainActor.run { self.scanning = false; self.status = LibDB.openError }
         return
       }
       let ix = LibIndex.build(db), ledger = Ledger.load()
+      guard !db.failed else {   // an incomplete index would make library photos look new
+        await MainActor.run { self.scanning = false; self.status = "The Photos database was busy, so the comparison is incomplete. Scan again." }
+        return
+      }
       let result = found.map { ix.classify($0, ledger: ledger) }
       await MainActor.run {
         self.items = result; self.scanning = false
@@ -44,7 +48,7 @@ final class ImportModel: ObservableObject {
     let todo = items.filter { $0.status == .new }
     guard !todo.isEmpty, !running else { return }
     running = true; doneBytes = 0; totalBytes = todo.reduce(0) { $0 + $1.bytes }
-    let floor = Int64(floorGB * 1e9), cap = Int64(maxBatchGB * 1e9)
+    let floor = Int64(max(floorGB, 1) * 1e9), cap = Int64(max(maxBatchGB, 0.1) * 1e9)
     task = Task { await self.run(todo, floor: floor, cap: cap); self.running = false }
   }
   func stop() { task?.cancel(); status = "Stopping after the current step…" }
@@ -76,17 +80,21 @@ final class ImportModel: ObservableObject {
         let uuids = try await Self.importBatch(batch)
         pending.removeFirst(batch.count)
         for it in batch { ledger.add(it.key) }
+        // Mark them now, so pressing Import again after a stop or finish can't add them twice.
+        let done = Set(batch.map(\.id))
+        for i in items.indices where done.contains(items[i].id) { items[i].status = .ledger; items[i].note = "imported just now" }
         addLog("Imported; waiting for iCloud upload of \(uuids.count) assets")
-        var waited = 0
+        var waited = 0, uploaded = false
         while !Task.isCancelled {
           let d = LibraryReport.disk(); minImp = min(minImp, d.2); minPlain = min(minPlain, d.1); noteFree()
           let (up, total) = Self.uploadState(uuids)
           status = "Uploading to iCloud: \(up)/\(total) assets (\(fmt(ReportDisk.important())) free)"
-          if total > 0 && up == total { break }
+          if total == uuids.count && up == total { uploaded = true; break }
           waited += 1
           if waited == 360 { addLog("Upload is taking over an hour. Is iCloud Photos paused?") }
           try? await Task.sleep(nanoseconds: 10_000_000_000)
         }
+        guard uploaded else { addLog("Stopped before the upload finished. Photos keeps uploading this batch on its own."); break }
         let secs = Int(Date().timeIntervalSince(t0)), after = LibraryReport.disk()
         BatchLog(time: Date(), items: batch.count, bytes: sum, floor: floor, freeBefore: freeBefore, minFree: minImp, minFreePlain: minPlain, freeAfter: after.2, uploadSeconds: secs, waitedForSpaceSeconds: spaceWaited, stalled: secs > 1800).append()
         spaceWaited = 0
@@ -94,7 +102,7 @@ final class ImportModel: ObservableObject {
         doneBytes += sum; addLog("Batch uploaded (\(fmt(doneBytes)) of \(fmt(totalBytes)))")
       } catch { addLog("Import failed: \(error.localizedDescription)"); status = "Import failed: \(error.localizedDescription)"; return }
     }
-    status = pending.isEmpty ? "Done. \(fmt(doneBytes)) imported and uploaded." : "Stopped. \(pending.count) items left."
+    status = pending.isEmpty && !Task.isCancelled ? "Done. \(fmt(doneBytes)) imported and uploaded." : "Stopped. \(pending.count) items not imported yet."
     addLog(status)
   }
 

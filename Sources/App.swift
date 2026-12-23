@@ -150,14 +150,16 @@ final class ReportModel: ObservableObject {
     loading = true
     Task.detached {
       let s = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-      let rep = LibraryReport.build(withFolders: false)
+      var rep = LibraryReport.build(withFolders: false)
+      if let old = await self.r { rep.folders = old.folders; rep.libraryBytes = old.libraryBytes }   // keep showing sizes while they are measured again
+      let first = rep
       await MainActor.run {
-        self.r = rep; self.loading = false; self.updated = Date(); self.history = BatchLog.recent()
+        self.r = first; self.loading = first.error == nil; self.updated = Date(); self.history = BatchLog.recent()
         self.auth = s == .authorized ? "Full access" : (s == .limited ? "Limited" : "Not allowed")
       }
-      guard rep.error == nil else { return }
+      guard first.error == nil else { return }
       let (folders, pkg) = LibraryReport.folderSizes()
-      await MainActor.run { self.r?.folders = folders; self.r?.libraryBytes = pkg }
+      await MainActor.run { self.r?.folders = folders; self.r?.libraryBytes = pkg; self.loading = false }
     }
   }
 }
@@ -196,7 +198,7 @@ struct ReportView: View {
     LazyVGrid(columns: cols, spacing: 12) {
       Tile(icon: "photo.fill", color: .blue, value: r.photos.formatted(), label: "Photos", sub: r.hidden > 0 ? "\(r.hidden) hidden" : "")
       Tile(icon: "video.fill", color: .purple, value: r.videos.formatted(), label: "Videos")
-      Tile(icon: "icloud.fill", color: .cyan, value: fmt(r.originalsTotalBytes), label: "In iCloud", sub: "all original files")
+      Tile(icon: "icloud.fill", color: .cyan, value: fmt(r.iCloudBytes), label: "In iCloud", sub: "uploaded originals")
       Tile(icon: "internaldrive.fill", color: .orange, value: fmt(r.localOriginalBytes), label: "On this Mac", sub: r.looksOptimized ? "originals · Optimize on" : "originals · downloaded")
     }
 
@@ -369,21 +371,22 @@ struct AssetThumb: View {
   var size: CGFloat = 56
   var fit = false
   @State private var img: NSImage?
+  @State private var missing = false
   var body: some View {
     ZStack {
       RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08))
-      if let img { Image(nsImage: img).resizable().aspectRatio(contentMode: fit ? .fit : .fill) } else { ProgressView().controlSize(.small) }
+      if let img { Image(nsImage: img).resizable().aspectRatio(contentMode: fit ? .fit : .fill) } else if missing { Image(systemName: "photo").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) }
     }
     .frame(width: size, height: fit ? nil : size).frame(maxHeight: fit ? size : nil)
     .clipShape(RoundedRectangle(cornerRadius: 6))
     .task(id: uuid) { load() }
   }
   func load() {
-    guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [uuid + "/L0/001"], options: nil).firstObject else { return }
+    guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [uuid + "/L0/001"], options: nil).firstObject else { missing = true; return }
     let o = PHImageRequestOptions(); o.deliveryMode = .highQualityFormat; o.isNetworkAccessAllowed = false; o.resizeMode = .fast
     let px = size * 2
     PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: px, height: px), contentMode: fit ? .aspectFit : .aspectFill, options: o) { image, _ in
-      if let image { DispatchQueue.main.async { img = image } }
+      DispatchQueue.main.async { if let image { img = image } else { missing = true } }
     }
   }
 }

@@ -13,7 +13,7 @@ cat > $APP/Contents/Info.plist <<'PL'
 <key>NSRemovableVolumesUsageDescription</key><string>LibraryLens reads photos on your SD card.</string>
 <key>NSHighResolutionCapable</key><true/></dict></plist>
 PL
-swiftc -swift-version 5 -O -o $APP/Contents/MacOS/LibraryLens Sources/*.swift -framework Photos -framework SwiftUI -lsqlite3
+swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -O -o $APP/Contents/MacOS/LibraryLens Sources/*.swift -framework Photos -framework SwiftUI -lsqlite3
 # Signing identity: CODESIGN_ID env var, else the first Apple Development identity in the keychain, else ad-hoc.
 ID=${CODESIGN_ID:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}
 codesign --force --sign "${ID:--}" $APP

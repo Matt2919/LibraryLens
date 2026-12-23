@@ -23,6 +23,7 @@ struct LibraryReport {
   var makeup = Makeup()
   var photos = 0, videos = 0, hidden = 0, trashed = 0
   var originalsTotalBytes: Int64 = 0       // all original files, in iCloud + local
+  var iCloudBytes: Int64 = 0               // originals uploaded to iCloud
   var localOriginalCount = 0, localOriginalBytes: Int64 = 0
   var uploadedButLocalBytes: Int64 = 0     // uploaded and still on disk (evictable)
   var waitingUploadCount = 0, waitingUploadBytes: Int64 = 0   // local, not in iCloud, added in the last 2 days (uploading now)
@@ -75,42 +76,44 @@ struct LibraryReport {
   static func build(withFolders: Bool = true) -> LibraryReport {
     var r = LibraryReport()
     (r.diskTotal, r.diskFree, r.diskFreeImportant) = disk()
-    guard LibDB.canRead(), let db = LibDB() else { r.error = "Can't read Photos.sqlite. Grant LibraryLens Full Disk Access (System Settings → Privacy & Security → Full Disk Access), then reopen."; return r }
-    db.rows("select ZKIND, ZTRASHEDSTATE, ZHIDDEN, count(*) from ZASSET group by 1,2,3") { x in
+    guard LibDB.canRead(), let db = LibDB() else { r.error = LibDB.openError; return r }
+    db.rows("select ZKIND, ZTRASHEDSTATE, ZHIDDEN, count(*) from ZASSET a where \(LibDB.notShared) group by 1,2,3") { x in
       let n = Int(x.int(3))
       if x.int(1) != 0 { r.trashed += n; return }
       if x.int(2) != 0 { r.hidden += n }
       if x.int(0) == 1 { r.videos += n } else { r.photos += n }
     }
     let o = LibDB.originalsSQL
-    db.rows("select r.ZREMOTEAVAILABILITY=1, r.ZLOCALAVAILABILITY=1, a.ZADDEDDATE+978307200 > cast(strftime('%s','now') as integer)-172800, count(*), sum(r.ZDATALENGTH) from ZINTERNALRESOURCE r join ZASSET a on a.Z_PK=r.ZASSET where \(o) group by 1,2,3") { x in
+    db.rows("select r.ZREMOTEAVAILABILITY=1, r.ZLOCALAVAILABILITY=1, a.ZADDEDDATE+978307200 > cast(strftime('%s','now') as integer)-172800, count(*), sum(r.ZDATALENGTH) from ZINTERNALRESOURCE r join ZASSET a on a.Z_PK=r.ZASSET where \(o) and (\(LibDB.notShared) or r.ZLOCALAVAILABILITY=1) group by 1,2,3") { x in
       let up = x.int(0) == 1, loc = x.int(1) == 1, recent = x.int(2) == 1, n = Int(x.int(3)), b = x.int(4)
       r.originalsTotalBytes += b
       if loc { r.localOriginalCount += n; r.localOriginalBytes += b }
+      if up { r.iCloudBytes += b }
       if up && loc { r.uploadedButLocalBytes += b }
       if !up && loc { if recent { r.waitingUploadCount += n; r.waitingUploadBytes += b } else { r.neverUploadedCount += n; r.neverUploadedBytes += b } }
       if !up && !loc { r.unavailableCount += n }
     }
-    db.rows("select count(*) from ZASSET where ZTRASHEDSTATE=0 and ZDATECREATED+978307200 > cast(strftime('%s','now') as integer)+86400") { r.futureDated = Int($0.int(0)) }
-    db.rows("select strftime('%Y', ZDATECREATED+978307200,'unixepoch') y, count(*) from ZASSET where ZTRASHEDSTATE=0 group by 1 order by 1 desc") { x in r.byYear.append((x.str(0), Int(x.int(1)))) }
+    db.rows("select count(*) from ZASSET a where ZTRASHEDSTATE=0 and \(LibDB.notShared) and ZDATECREATED+978307200 > cast(strftime('%s','now') as integer)+86400") { r.futureDated = Int($0.int(0)) }
+    db.rows("select strftime('%Y', a.ZDATECREATED+978307200+ifnull(x.ZTIMEZONEOFFSET,0),'unixepoch') y, count(*) from ZASSET a left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET=a.Z_PK where a.ZTRASHEDSTATE=0 and a.ZDATECREATED is not null and \(LibDB.notShared) group by 1 order by 1 desc") { x in r.byYear.append((x.str(0), Int(x.int(1)))) }
     r.looksOptimized = r.originalsTotalBytes > 0 && Double(r.localOriginalBytes) < 0.5 * Double(r.originalsTotalBytes)
     db.rows("select a.ZUUID, x.ZORIGINALFILENAME, a.ZDATECREATED, a.ZADDEDDATE, sum(r.ZDATALENGTH), ifnull(e.ZCAMERAMODEL,''), a.ZDIRECTORY || '/' || a.ZFILENAME, a.ZSAVEDASSETTYPE from ZASSET a join ZADDITIONALASSETATTRIBUTES x on x.ZASSET=a.Z_PK join ZINTERNALRESOURCE r on r.ZASSET=a.Z_PK left join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK where \(o) and r.ZREMOTEAVAILABILITY<>1 and r.ZLOCALAVAILABILITY=1 and a.ZTRASHEDSTATE=0 and a.ZADDEDDATE+978307200 <= cast(strftime('%s','now') as integer)-172800 group by a.Z_PK order by a.ZDATECREATED") { x in
       r.neverUploaded.append(StuckFile(id: x.str(0), name: x.str(1), created: Date(timeIntervalSinceReferenceDate: x.dbl(2)), added: Date(timeIntervalSinceReferenceDate: x.dbl(3)), bytes: x.int(4), device: x.str(5), path: x.str(6), savedType: Int(x.int(7))))
     }
     var dev: [String: DeviceStat] = [:]
-    db.rows("select ifnull(e.ZCAMERAMAKE,''), ifnull(e.ZCAMERAMODEL,''), count(*) from ZASSET a join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK where a.ZTRASHEDSTATE=0 group by 1,2") { x in
+    db.rows("select ifnull(e.ZCAMERAMAKE,''), ifnull(e.ZCAMERAMODEL,''), count(*) from ZASSET a join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK where a.ZTRASHEDSTATE=0 and \(LibDB.notShared) group by 1,2") { x in
       let (n, c) = deviceName(make: x.str(0), model: x.str(1))
       dev[n, default: DeviceStat(name: n, category: c, count: 0, bytes: 0)].count += Int(x.int(2))
     }
-    db.rows("select ifnull(e.ZCAMERAMAKE,''), ifnull(e.ZCAMERAMODEL,''), sum(r.ZDATALENGTH) from ZASSET a join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK join ZINTERNALRESOURCE r on r.ZASSET=a.Z_PK where a.ZTRASHEDSTATE=0 and \(o) group by 1,2") { x in
+    db.rows("select ifnull(e.ZCAMERAMAKE,''), ifnull(e.ZCAMERAMODEL,''), sum(r.ZDATALENGTH) from ZASSET a join ZEXTENDEDATTRIBUTES e on e.ZASSET=a.Z_PK join ZINTERNALRESOURCE r on r.ZASSET=a.Z_PK where a.ZTRASHEDSTATE=0 and \(LibDB.notShared) and \(o) group by 1,2") { x in
       let (n, c) = deviceName(make: x.str(0), model: x.str(1))
       dev[n, default: DeviceStat(name: n, category: c, count: 0, bytes: 0)].bytes += x.int(2)
     }
     r.devices = dev.values.sorted { $0.count > $1.count }
-    db.rows("select sum(ZKINDSUBTYPE=2), sum(ZISDETECTEDSCREENSHOT), sum(ZKINDSUBTYPE=1), sum(ZFAVORITE), sum(ZADJUSTMENTTIMESTAMP is not null), sum(ZLATITUDE is not null and ZLATITUDE>-180), sum(case when ZKIND=1 then ZDURATION else 0 end)/3600.0 from ZASSET where ZTRASHEDSTATE=0") { x in
+    db.rows("select sum(ZKINDSUBTYPE=2), sum(ZISDETECTEDSCREENSHOT), sum(ZKINDSUBTYPE=1), sum(ZFAVORITE), sum(ZADJUSTMENTTIMESTAMP is not null), sum(ZLATITUDE is not null and ZLATITUDE>-180), sum(case when ZKIND=1 then ZDURATION else 0 end)/3600.0 from ZASSET a where ZTRASHEDSTATE=0 and \(LibDB.notShared)") { x in
       r.makeup.live = Int(x.int(0)); r.makeup.screenshots = Int(x.int(1)); r.makeup.panoramas = Int(x.int(2)); r.makeup.favorites = Int(x.int(3)); r.makeup.edited = Int(x.int(4)); r.makeup.located = Int(x.int(5)); r.makeup.videoHours = x.dbl(6)
     }
-    db.rows("select count(distinct r.ZASSET) from ZINTERNALRESOURCE r join ZASSET a on a.Z_PK=r.ZASSET where a.ZTRASHEDSTATE=0 and r.ZRESOURCETYPE=4 and r.ZDATASTORESUBTYPE=17 and r.ZRECIPEID=0") { r.makeup.raw = Int($0.int(0)) }
+    db.rows("select count(distinct r.ZASSET) from ZINTERNALRESOURCE r join ZASSET a on a.Z_PK=r.ZASSET where a.ZTRASHEDSTATE=0 and \(LibDB.notShared) and r.ZRESOURCETYPE=4 and r.ZDATASTORESUBTYPE=17 and r.ZRECIPEID=0") { r.makeup.raw = Int($0.int(0)) }
+    if db.failed { r.error = "The Photos database was busy or could not be read completely. Try Refresh." }
     if withFolders { (r.folders, r.libraryBytes) = folderSizes() }
     return r
   }

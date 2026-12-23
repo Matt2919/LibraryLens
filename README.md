@@ -59,7 +59,7 @@ Requires macOS 14+, Xcode command line tools.
 
 Grant **Full Disk Access** (to read `Photos.sqlite`) and **Photos → Full Access** on first launch. Set `CODESIGN_ID` to choose a signing identity; with none, a stable identity keeps those grants across rebuilds.
 
-Headless check: `LibraryLens --selftest [--root <fake card folder>]` writes `build/selftest.txt`.
+Headless check: `LibraryLens --selftest [--root <fake card folder>]` prints a report.
 
 ## Safety
 
