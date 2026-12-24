@@ -377,33 +377,6 @@ struct ReportView: View {
   }
 }
 
-/// Thumbnail of a library asset, loaded through PhotoKit (never downloads from iCloud).
-struct AssetThumb: View {
-  let uuid: String
-  var size: CGFloat = 56
-  var fit = false
-  @State private var img: NSImage?
-  @State private var missing = false
-  var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08))
-      if let img { Image(nsImage: img).resizable().aspectRatio(contentMode: fit ? .fit : .fill).allowsHitTesting(false) } else if missing { Image(systemName: "photo").foregroundStyle(.secondary) } else { ProgressView().controlSize(.small) }
-    }
-    .frame(width: size, height: fit ? nil : size).frame(maxHeight: fit ? size : nil)
-    .clipShape(RoundedRectangle(cornerRadius: 6))
-    .contentShape(Rectangle())   // clipping hides the cropped part of a photo, but it would still take clicks meant for its neighbors
-    .task(id: uuid) { load() }
-  }
-  func load() {
-    guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [uuid + "/L0/001"], options: nil).firstObject else { missing = true; return }
-    let o = PHImageRequestOptions(); o.deliveryMode = .highQualityFormat; o.isNetworkAccessAllowed = false; o.resizeMode = .fast
-    let px = size * 2
-    PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: px, height: px), contentMode: fit ? .aspectFit : .aspectFill, options: o) { image, _ in
-      DispatchQueue.main.async { if let image { img = image } else { missing = true } }
-    }
-  }
-}
-
 enum PhotoActions {
   /// Opens a COPY in the default viewer, so nothing can be saved over the library original.
   static func open(_ f: StuckFile) {

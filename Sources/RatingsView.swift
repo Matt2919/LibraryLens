@@ -14,7 +14,7 @@ struct RatingsView: View {
   @State private var picked: PhotosPickerItem?
   @State private var notFound = false
   // The list shows one stretch of the ranking, a page at a time.
-  private static let page = 30
+  private static let page = 30, thumb: CGFloat = 64, gridThumb: CGFloat = 130
   @State private var shown = 0..<page
   @State private var target: String?      // a looked-up photo to go to
   @State private var marked: String?      // the one last gone to, highlighted
@@ -108,6 +108,7 @@ struct RatingsView: View {
   /// Photos with scores, best or worst first.
   @ViewBuilder func list(_ s: RatingStats, _ d: ShotData) -> some View {
     let total = s.ranked.count, now = shown.clamped(to: 0..<total)
+    let shot = { (i: Int) in s.ranked[showLowest ? i : total - 1 - i] }
     HStack(spacing: 12) {
       order
       Text("\((now.lowerBound + 1).formatted())–\(now.upperBound.formatted()) of \(total.formatted()) by \(s.rating.name.lowercased()), hidden photos left out").font(.callout).foregroundStyle(.secondary).lineLimit(1)
@@ -116,10 +117,11 @@ struct RatingsView: View {
     }
     List {
       if now.lowerBound > 0 { more("Show earlier") { shown = max(now.lowerBound - Self.page, 0)..<now.upperBound } }
-      ForEach(now, id: \.self) { i in row(i, s.ranked[showLowest ? i : total - 1 - i], s, d) }
+      ForEach(now, id: \.self) { i in row(i, shot(i), s, d) }
       if now.upperBound < total { more("Show more") { shown = now.lowerBound..<now.upperBound + Self.page } }
     }
     .id(listVersion)
+    .task(id: now.map { shot($0).uuid }) { await Thumbs.preload(now.map { shot($0).uuid }, size: Self.thumb) }   // ready before they scroll into view
     .scrollContentBackground(.hidden).padding(.horizontal, -8)
   }
 
@@ -131,7 +133,7 @@ struct RatingsView: View {
     Button { preview = Opened(x: x, data: d) } label: {
       HStack(spacing: 14) {
         Text((i + 1).formatted()).font(.caption).foregroundStyle(.secondary).monospacedDigit().frame(width: 48, alignment: .trailing)
-        AssetThumb(uuid: x.uuid, size: 64)
+        AssetThumb(uuid: x.uuid, size: Self.thumb)
         VStack(alignment: .leading, spacing: 3) {
           Text(d.cameras[x.camera].name).lineLimit(1)
           Text(([PhotoStats.dateText(x.date)] + x.settings).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -197,19 +199,21 @@ struct RatingsView: View {
 
   @ViewBuilder func photos(_ s: RatingStats, _ r: Rating, _ d: ShotData) -> some View {
     let low = showLowest
+    let ids = ((low ? s.lowest : s.highest) + (low ? s.highest : s.lowest)).map(\.uuid)
     Panel(title: (low ? "Lowest: " : "Highest: ") + r.name.lowercased(), subtitle: "One per day, hidden photos left out. Click a photo to see all its scores, or switch to List for more.") {
       order
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
         ForEach(low ? s.lowest : s.highest) { x in
           Button { preview = Opened(x: x, data: d) } label: {
             VStack(spacing: 4) {
-              AssetThumb(uuid: x.uuid, size: 130)
+              AssetThumb(uuid: x.uuid, size: Self.gridThumb)
               Text("\(Rating.text(r.value(x, d) ?? 0)) · \(d.cameras[x.camera].name)").font(.caption).lineLimit(1)
               Text(PhotoStats.dateText(x.date)).font(.caption2).foregroundStyle(.secondary)
             }
           }.buttonStyle(.plain)
         }
       }
+      .task(id: ids) { await Thumbs.preload(ids, size: Self.gridThumb) }   // the order not shown comes last, so switching is instant
     }
   }
 }
