@@ -405,7 +405,7 @@ struct StuckPreview: View {
         Spacer()
         Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
       }
-    }.padding(20).frame(width: 680)
+    }.padding(20).frame(width: 680).closesOnOutsideClick()
   }
 }
 

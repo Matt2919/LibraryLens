@@ -220,6 +220,6 @@ struct ShotPreview: View {
       Divider()
       ShotScores(x: x, data: data)
       HStack { if let go = showInList { Button("Show in list") { dismiss(); go() } }; Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
-    }.padding(20).frame(width: 680)
+    }.padding(20).frame(width: 680).closesOnOutsideClick()
   }
 }
